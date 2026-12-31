@@ -32,7 +32,7 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open the local URL printed by Vite. The default backend is `http://localhost:3001`. For testing without a key, enable Demo Mode and click Load demo data. Run `npm test` in backend and `npm run lint` / `npm run build` in frontend.
+Open the local URL printed by Vite. The default backend is `http://localhost:3001`. For testing without a key, enable Demo Mode and click Load demo data. Run `npm test` in backend and `npm run lint` / `npm run build` in frontend. GitHub Actions runs these checks on pull requests and pushes to `main`.
 
 ## Environment
 
@@ -84,4 +84,4 @@ LinkedIn skills are instruction documents, not executable APIs. Source: [sergebu
 
 ## Limitations and privacy
 
-Live analysis sends the submitted profile and job description to Google; consult Google's applicable data terms before submitting sensitive information. The application does not log profile text or store it in a database. Model-generated output can still contain unsupported claims or misidentify requirements despite prompt and shape validation. Review every suggestion, especially claims of skills, achievements and metrics. Model availability, rate limits and response quality depend on the provider. This MVP has no authentication or production abuse controls and is intended for local development and demonstrations.
+Live analysis sends the submitted profile and job description to Google; consult Google's applicable data terms before submitting sensitive information. The application does not log profile text or store it in a database. Model-generated output can still contain unsupported claims or misidentify requirements despite prompt and shape validation. Review every suggestion, especially claims of skills, achievements and metrics. Model availability, rate limits and response quality depend on the provider. This MVP has no authentication and is intended for local development and demonstrations. The analysis endpoint has a per-network-peer, in-memory rate limit of 10 requests per minute by default; requests exceeding it return HTTP 429 with a `Retry-After` header. This is a basic safeguard, not production-grade abuse or cost protection. See [security and deployment notes](docs/security.md) for limitations and a production checklist.
