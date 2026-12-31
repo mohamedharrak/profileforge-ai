@@ -4,7 +4,7 @@ ProfileForge AI helps job seekers improve a pasted LinkedIn profile for a target
 
 ## Features and architecture
 
-- React + Vite frontend: profile and target-job form, before/after comparisons, copy buttons, validation, loading and error states.
+- React + Vite frontend: profile and target-job form, before/after comparisons, editable drafts, character counts, complete text report export, copy buttons, validation, loading, cancellation and error states.
 - Explicit Demo Mode shows fixed examples without contacting the backend. Live Mode never falls back to examples.
 - Express API sends the submitted text and selected LinkedIn Profile Optimizer instructions to Google GenAI in one model request, then validates the response.
 - Optional LinkedIn connection imports the signed-in member's name with consent. Paste the profile URL and profile details manually; URLs are not fetched. The application does not scrape, modify or publish to LinkedIn and does not persist submitted profiles in an application database.
@@ -32,7 +32,7 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open the local URL printed by Vite. The default backend is `http://localhost:3001`. For testing without a key, enable Demo Mode and click Load demo data. Run `npm test` in backend and `npm run lint` / `npm run build` in frontend.
+Open the local URL printed by Vite. The default backend is `http://localhost:3001`. For testing without a key, click Load demo data (automatically enables Demo Mode), then Analyze. Demo analysis always compares against the fixed example profile. Run `npm test` in backend and `npm test` / `npm run lint` / `npm run build` in frontend. GitHub Actions runs these checks on pull requests and pushes to `main`.
 
 ## Environment
 
@@ -74,7 +74,7 @@ The successful response contains exactly:
 { "headline": "Suggested headline", "about": "Suggested About section", "skillGaps": ["Requirement not evidenced"], "suggestions": ["Actionable recommendation"] }
 ```
 
-Invalid input returns 400, oversized JSON 413, provider rate limits 429, missing AI configuration 503, and other provider or invalid-response failures 502. Errors return an `error` string. The backend limits profile text to 12,000 characters, job description to 10,500 characters and JSON requests to 32 KB.
+Invalid input returns 400, oversized JSON 413, provider rate limits 429, missing AI configuration 503, other provider or invalid-response failures 502, and analysis timeouts 504. Errors return an `error` string. The backend limits profile text to 12,000 characters, job description to 10,500 characters and JSON requests to 32 KB.
 
 ## LinkedIn skills and credits
 
@@ -84,4 +84,4 @@ LinkedIn skills are instruction documents, not executable APIs. Source: [sergebu
 
 ## Limitations and privacy
 
-Live analysis sends the submitted profile and job description to Google; consult Google's applicable data terms before submitting sensitive information. The application does not log profile text or store it in a database. Model-generated output can still contain unsupported claims or misidentify requirements despite prompt and shape validation. Review every suggestion, especially claims of skills, achievements and metrics. Model availability, rate limits and response quality depend on the provider. This MVP has no authentication or production abuse controls and is intended for local development and demonstrations.
+Live analysis sends career details and the target job description to Google; the separate name and profile URL fields stay in the browser. Do not include sensitive details in other fields. Consult Google's applicable data terms before submitting sensitive information. The application does not log profile text or store it in a database. Downloads are generated locally in the browser. Canceling or timing out aborts the client-side request, but the provider may continue processing and charge for usage. Model-generated output can still contain unsupported claims or misidentify requirements despite prompt and shape validation. Review every suggestion, especially claims of skills, achievements and metrics. Model availability, rate limits and response quality depend on the provider. This MVP has no authentication and is intended for local development and demonstrations. The analysis endpoint has a per-network-peer, in-memory rate limit of 10 requests per minute by default; requests exceeding it return HTTP 429 with a `Retry-After` header. This is a basic safeguard, not production-grade abuse or cost protection. See [security and deployment notes](docs/security.md) for limitations and a production checklist.
