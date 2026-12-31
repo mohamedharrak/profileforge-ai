@@ -33,3 +33,24 @@ test('provider errors never leak details', async () => {
     assert.doesNotMatch(await response.text(), /private provider details/)
   } finally { server.close() }
 })
+
+test('slow analysis returns 504 and cancels the client-side provider request', async () => {
+  let signal
+  const app = createApp(async (_profile, _job, requestSignal) => {
+    signal = requestSignal
+    return new Promise(() => {})
+  }, {}, fetch, { analysisTimeoutMs: 30 })
+  const server = app.listen(0, '127.0.0.1')
+  await new Promise(resolve => server.once('listening', resolve))
+  try {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/analyze', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ profileText: 'a'.repeat(30), jobDescription: 'b'.repeat(30) }),
+    })
+    assert.equal(response.status, 504)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.equal(response.headers.get('x-powered-by'), null)
+    assert.equal(signal.aborted, true)
+    assert.match((await response.json()).error, /timed out/)
+  } finally { server.close() }
+})

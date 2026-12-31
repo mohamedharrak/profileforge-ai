@@ -9,6 +9,11 @@ import { createLinkedInRouter } from './linkedin.js'
 dotenv.config({ path: fileURLToPath(new URL('./.env', import.meta.url)), quiet: true })
 export function createApp(analyzer = analyze, linkedInConfig = process.env, linkedInFetch = fetch, options = {}) {
   const app = express()
+  app.disable('x-powered-by')
+  app.use('/api', (_req, res, next) => {
+    res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+    next()
+  })
   app.use(cors({ origin(origin, callback) {
     if (!origin || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin) || (process.env.FRONTEND_ORIGIN && origin === process.env.FRONTEND_ORIGIN)) return callback(null, true)
     return callback(null, false)
@@ -21,12 +26,28 @@ export function createApp(analyzer = analyze, linkedInConfig = process.env, link
     if (typeof profileText !== 'string' || profileText.trim().length < 30 || profileText.length > 12000 || typeof jobDescription !== 'string' || jobDescription.trim().length < 30 || jobDescription.length > 10500) {
       return res.status(400).json({ error: 'Provide at least 30 characters of profile content and job description within the size limits.' })
     }
+    const disconnect = new AbortController()
+    const timeout = AbortSignal.timeout(options.analysisTimeoutMs ?? 60_000)
+    const signal = AbortSignal.any([disconnect.signal, timeout])
+    const abort = () => disconnect.abort()
+    res.once('close', abort)
+    let onAbort
     try {
-      return res.json(await analyzer(profileText.trim(), jobDescription.trim()))
+      const interrupted = new Promise((_, reject) => {
+        onAbort = () => reject(signal.reason)
+        signal.addEventListener('abort', onAbort, { once: true })
+      })
+      const result = await Promise.race([analyzer(profileText.trim(), jobDescription.trim(), signal), interrupted])
+      if (!res.destroyed) return res.json(result)
     } catch (error) {
-      if (error.code === 'CONFIG') return res.status(503).json({ error: 'AI service is not configured.' })
-      if (error.status === 429 || error.statusCode === 429) return res.status(429).json({ error: 'AI service rate limit reached. Please try again later.' })
+      if (disconnect.signal.aborted || res.destroyed) return
+      if (timeout.aborted) return res.status(504).json({ error: 'AI service timed out. Please try again.' })
+      if (error?.code === 'CONFIG') return res.status(503).json({ error: 'AI service is not configured.' })
+      if (error?.status === 429 || error?.statusCode === 429) return res.status(429).json({ error: 'AI service rate limit reached. Please try again later.' })
       return res.status(502).json({ error: 'AI service could not complete the analysis. Please try again.' })
+    } finally {
+      res.off('close', abort)
+      signal.removeEventListener('abort', onAbort)
     }
   })
   app.use((error, _req, res, _next) => {

@@ -1,12 +1,20 @@
 // An in-memory limiter for a single API process. No client-controlled proxy headers are trusted.
-export function createRateLimiter({ windowMs = 60_000, max = 10, now = Date.now } = {}) {
+export function createRateLimiter({ windowMs = 60_000, max = 10, maxPeers = 10_000, now = Date.now } = {}) {
   const buckets = new Map()
+  let nextSweep = 0
   return function rateLimit(req, res, next) {
     const time = now()
-    for (const [key, bucket] of buckets) if (bucket.resetAt <= time) buckets.delete(key)
+    if (time >= nextSweep) {
+      for (const [key, bucket] of buckets) if (bucket.resetAt <= time) buckets.delete(key)
+      nextSweep = time + windowMs
+    }
     const key = req.ip || req.socket.remoteAddress || 'unknown'
     let bucket = buckets.get(key)
-    if (!bucket) {
+    if (!bucket || bucket.resetAt <= time) {
+      if (!bucket && buckets.size >= maxPeers) {
+        res.set('Retry-After', String(Math.max(1, Math.ceil((nextSweep - time) / 1000))))
+        return res.status(503).json({ error: 'Analysis temporarily unavailable. Please try again later.' })
+      }
       bucket = { count: 0, resetAt: time + windowMs }
       buckets.set(key, bucket)
     }

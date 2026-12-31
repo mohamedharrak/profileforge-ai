@@ -2,15 +2,20 @@ const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001').r
 export const linkedInStartUrl = `${baseUrl}/api/linkedin/start`
 export const apiOrigin = new URL(baseUrl, window.location.href).origin
 
-export async function analyzeProfile(payload) {
+export async function analyzeProfile(payload, signal) {
+  const timeout = AbortSignal.timeout(70_000)
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
   let response
   try {
     response = await fetch(`${baseUrl}/api/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: requestSignal,
     })
   } catch {
+    if (signal?.aborted) throw signal.reason
+    if (timeout.aborted) throw new Error('Analysis timed out. Please try again.')
     throw new Error('Could not reach the backend. Check that it is running and try again, or enable Demo Mode.')
   }
 
@@ -24,6 +29,8 @@ export async function analyzeProfile(payload) {
   try {
     data = await response.json()
   } catch {
+    if (signal?.aborted) throw signal.reason
+    if (timeout.aborted) throw new Error('Analysis timed out. Please try again.')
     throw new Error('The backend returned an invalid response. Please try again.')
   }
 

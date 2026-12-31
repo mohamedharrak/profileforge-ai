@@ -25,3 +25,20 @@ test('analysis is rate-limited per network peer without trusting forwarded IPs',
     assert.equal(calls, 3)
   } finally { server.close() }
 })
+
+test('peer map stays bounded and accepts a new peer after expiry', async () => {
+  const { createRateLimiter } = await import('./rate-limit.js')
+  let time = 0
+  const limit = createRateLimiter({ maxPeers: 1, max: 2, windowMs: 100, now: () => time })
+  function send(ip) {
+    const response = { code: 200, headers: {}, set(k, v) { this.headers[k] = v }, status(code) { this.code = code; return this }, json() {} }
+    limit({ ip, socket: {} }, response, () => {})
+    return response
+  }
+  assert.equal(send('first').code, 200)
+  assert.equal(send('second').code, 503)
+  assert.equal(send('first').code, 200)
+  assert.equal(send('first').code, 429)
+  time = 100
+  assert.equal(send('second').code, 200)
+})
